@@ -75,7 +75,7 @@ class MultiPortServer(MPServer):
             for port in self.ports:
                 raw_socket = self._bind_listener(port)
                 try:
-                    holder = SocketHolder(raw_socket.fileno(), False)
+                    holder = SocketHolder(raw_socket.fileno(), False, self.backlog)
                 except BaseException:
                     raw_socket.close()
                     raise
