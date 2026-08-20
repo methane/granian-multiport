@@ -34,10 +34,15 @@ def test_explicit_ports_must_match_explicit_workers():
         MultiPortServer("demo:app", ports=(8100, 8200), workers=3, log_enabled=False)
 
 
-def test_listeners_are_bound_in_parent_without_reuseport(monkeypatch):
+@pytest.mark.parametrize(
+    ("platform", "expected_holder_backlog"),
+    [("linux", 1024), ("freebsd14", 1024), ("darwin", None)],
+)
+def test_listeners_are_bound_in_parent_without_reuseport(monkeypatch, platform, expected_holder_backlog):
     class FakeHolder:
-        def __init__(self, fd, uds):
+        def __init__(self, fd, uds, backlog=None):
             self.fd = fd
+            self.backlog = backlog
 
         def get_fd(self):
             return self.fd
@@ -76,6 +81,7 @@ def test_listeners_are_bound_in_parent_without_reuseport(monkeypatch):
         return [(server_module.socket.AF_INET, server_module.socket.SOCK_STREAM, 0, "", (address, port))]
 
     monkeypatch.setattr(server_module, "SocketHolder", FakeHolder)
+    monkeypatch.setattr(server_module.sys, "platform", platform)
     monkeypatch.setattr(server_module.socket, "getaddrinfo", fake_getaddrinfo)
     monkeypatch.setattr(server_module.socket, "socket", FakeSocket)
     server = MultiPortServer("demo:app", ports=(8100, 8200), log_enabled=False)
@@ -84,6 +90,7 @@ def test_listeners_are_bound_in_parent_without_reuseport(monkeypatch):
 
     assert server._ssp is None
     assert [holder.get_fd() for holder in server._worker_holders] == [100, 101]
+    assert [holder.backlog for holder in server._worker_holders] == [expected_holder_backlog] * 2
     assert [sock.address for sock in server._worker_sockets] == [("127.0.0.1", 8100), ("127.0.0.1", 8200)]
     assert all(
         sock.options == [(server_module.socket.SOL_SOCKET, server_module.socket.SO_REUSEADDR, 1)]

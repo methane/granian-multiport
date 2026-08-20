@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+import sys
 from collections.abc import Sequence
 from typing import Any
 
@@ -75,7 +76,10 @@ class MultiPortServer(MPServer):
             for port in self.ports:
                 raw_socket = self._bind_listener(port)
                 try:
-                    holder = SocketHolder(raw_socket.fileno(), False)
+                    if sys.platform.startswith(("linux", "freebsd")):
+                        holder = SocketHolder(raw_socket.fileno(), False, self.backlog)
+                    else:
+                        holder = SocketHolder(raw_socket.fileno(), False)
                 except BaseException:
                     raw_socket.close()
                     raise
